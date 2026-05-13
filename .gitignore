@@ -1,0 +1,63 @@
+# Python environments
+venv/
+.venv/
+env/
+.env
+*.egg-info/
+dist/
+build/
+
+# Python runtime
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+
+# Virtual env activation files
+.venv/bin/
+.venv/Scripts/
+
+# Generated artifacts
+generated_apps/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Logs and databases
+logs/
+*.log
+*.sql
+*.sqlite
+*.sqlite3
+
+# Build artifacts
+backend.log
+backend_api.log
+streamlit.log
+
+# IDE and editors
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Node/npm
+package-lock.json
+npm-debug.log*
+
+# Local dev
+.env.local
+.env.*.local
+
+# Temporary files
+*.tmp
+*~

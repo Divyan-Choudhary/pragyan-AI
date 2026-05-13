@@ -1,0 +1,24 @@
+ollama
+streamlit
+streamlit-folium
+sqlalchemy
+qrcode[pil]
+python-dotenv
+pyngrok
+fastapi
+uvicorn
+websockets
+user-agents
+SpeechRecognition
+pyttsx3
+PyGithub
+pydub
+requests
+pyaudio
+packaging
+
+# External CLI tools that must be installed separately on your machine:
+#   - cloudflared
+#   - ngrok
+#   - localtunnel (npm package provides the `lt` command)
+
