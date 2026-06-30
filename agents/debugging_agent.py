@@ -50,7 +50,7 @@ class ErrorClassification:
 class DebuggingAgent:
     """
     Self-healing agent that intercepts runtime errors and auto-fixes them.
-    
+
     Implements a multi-pass healing loop:
     RUN → ERROR → CLASSIFY → FIX → RETRY → VERIFY
     """
@@ -60,7 +60,11 @@ class DebuggingAgent:
         self.name = "DebuggingAgent"
         self.dependency_agent = DependencyAgent(event_bus=event_bus)
 
-    def _emit(self, event_type: str, message: str, details: Optional[Dict] = None):
+    def _emit(
+            self,
+            event_type: str,
+            message: str,
+            details: Optional[Dict] = None):
         if self.event_bus:
             emit_sync(self.event_bus, AgentEvent(
                 agent=self.name,
@@ -76,12 +80,16 @@ class DebuggingAgent:
         Returns (error_type, extracted_detail).
         """
         # ModuleNotFoundError
-        match = re.search(r"ModuleNotFoundError: No module named ['\"]([^'\"]+)['\"]", log_content)
+        match = re.search(
+            r"ModuleNotFoundError: No module named ['\"]([^'\"]+)['\"]",
+            log_content)
         if match:
             return ErrorClassification.MISSING_MODULE, match.group(1)
 
         # ImportError
-        match = re.search(r"ImportError: cannot import name ['\"]([^'\"]+)['\"]", log_content)
+        match = re.search(
+            r"ImportError: cannot import name ['\"]([^'\"]+)['\"]",
+            log_content)
         if match:
             return ErrorClassification.IMPORT_ERROR, match.group(1)
         match = re.search(r"ImportError: (.*?)$", log_content, re.MULTILINE)
@@ -89,8 +97,13 @@ class DebuggingAgent:
             return ErrorClassification.IMPORT_ERROR, match.group(1).strip()
 
         # Version conflicts
-        if re.search(r"(VersionConflict|DistributionNotFound|incompatible)", log_content, re.IGNORECASE):
-            match = re.search(r"(?:requires|expected)\s+([a-zA-Z0-9_-]+)", log_content)
+        if re.search(
+            r"(VersionConflict|DistributionNotFound|incompatible)",
+            log_content,
+                re.IGNORECASE):
+            match = re.search(
+                r"(?:requires|expected)\s+([a-zA-Z0-9_-]+)",
+                log_content)
             detail = match.group(1) if match else None
             return ErrorClassification.VERSION_CONFLICT, detail
 
@@ -108,7 +121,10 @@ class DebuggingAgent:
             return ErrorClassification.TIMEOUT_ERROR, None
 
         # Generic RuntimeError / Exception
-        match = re.search(r"(?:RuntimeError|Exception|Error): (.+?)$", log_content, re.MULTILINE)
+        match = re.search(
+            r"(?:RuntimeError|Exception|Error): (.+?)$",
+            log_content,
+            re.MULTILINE)
         if match:
             return ErrorClassification.RUNTIME_ERROR, match.group(1).strip()
 
@@ -141,11 +157,11 @@ class DebuggingAgent:
 
         # Try installing with multiple strategies
         strategies = [package]
-        
+
         # Add hyphenated variant
         if "_" in module_name:
             strategies.append(module_name.replace("_", "-"))
-        
+
         # Add known fallbacks
         if package in FALLBACK_PACKAGES:
             strategies.extend(FALLBACK_PACKAGES[package])
@@ -154,7 +170,7 @@ class DebuggingAgent:
             if not strategy:
                 continue
             try:
-                result = subprocess.run(
+                subprocess.run(
                     [str(python_path), "-m", "pip", "install", strategy,
                      "--cache-dir", str(PIP_CACHE_DIR),
                      "--prefer-binary", "-q"],
@@ -165,7 +181,8 @@ class DebuggingAgent:
                 if req_file.exists():
                     current = req_file.read_text()
                     if strategy.lower() not in current.lower():
-                        req_file.write_text(current.rstrip() + f"\n{strategy}\n")
+                        req_file.write_text(
+                            current.rstrip() + f"\n{strategy}\n")
 
                 return True, AgentDiagnostic(
                     agent=self.name,
@@ -175,7 +192,11 @@ class DebuggingAgent:
                     fixed=True,
                 )
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-                logger.warning("Failed to install %s: %s", strategy, str(exc)[:100])
+                logger.warning(
+                    "Failed to install %s: %s",
+                    strategy,
+                    str(exc)[
+                        :100])
                 continue
 
         return False, AgentDiagnostic(
@@ -197,11 +218,21 @@ class DebuggingAgent:
 
         if detail:
             try:
-                subprocess.run(
-                    [str(python_path), "-m", "pip", "install", "--upgrade", detail,
-                     "--cache-dir", str(PIP_CACHE_DIR), "-q"],
-                    cwd=str(app_dir), check=True, capture_output=True, text=True, timeout=120,
-                )
+                subprocess.run([str(python_path),
+                                "-m",
+                                "pip",
+                                "install",
+                                "--upgrade",
+                                detail,
+                                "--cache-dir",
+                                str(PIP_CACHE_DIR),
+                                "-q"],
+                               cwd=str(app_dir),
+                               check=True,
+                               capture_output=True,
+                               text=True,
+                               timeout=120,
+                               )
                 return True, AgentDiagnostic(
                     agent=self.name,
                     severity=AgentSeverity.INFO,
@@ -214,12 +245,22 @@ class DebuggingAgent:
 
         # Nuclear option: upgrade all
         try:
-            subprocess.run(
-                [str(python_path), "-m", "pip", "install", "--upgrade",
-                 "-r", "requirements.txt",
-                 "--cache-dir", str(PIP_CACHE_DIR), "-q"],
-                cwd=str(app_dir), check=True, capture_output=True, text=True, timeout=300,
-            )
+            subprocess.run([str(python_path),
+                            "-m",
+                            "pip",
+                            "install",
+                            "--upgrade",
+                            "-r",
+                            "requirements.txt",
+                            "--cache-dir",
+                            str(PIP_CACHE_DIR),
+                            "-q"],
+                           cwd=str(app_dir),
+                           check=True,
+                           capture_output=True,
+                           text=True,
+                           timeout=300,
+                           )
             return True, AgentDiagnostic(
                 agent=self.name,
                 severity=AgentSeverity.INFO,
@@ -244,13 +285,15 @@ class DebuggingAgent:
     ) -> AgentResult:
         """
         The self-healing loop: detect error → fix → retry.
-        
+
         Implements up to MAX_HEAL_PASSES attempts to get the app running.
         """
         start = time.time()
         diagnostics: List[AgentDiagnostic] = []
-        
-        self._emit("started", f"Self-healing loop started (max {MAX_HEAL_PASSES} passes)")
+
+        self._emit(
+            "started",
+            f"Self-healing loop started (max {MAX_HEAL_PASSES} passes)")
 
         import requests as req_lib
 
@@ -262,7 +305,8 @@ class DebuggingAgent:
             log_content = ""
             if log_path.exists():
                 try:
-                    log_content = log_path.read_text(encoding="utf-8", errors="ignore")
+                    log_content = log_path.read_text(
+                        encoding="utf-8", errors="ignore")
                 except Exception:
                     pass
 
@@ -276,7 +320,9 @@ class DebuggingAgent:
 
             # Classify the error
             error_type, error_detail = self.classify_error(log_content)
-            self._emit("progress", f"Error classified as: {error_type}, detail: {error_detail}")
+            self._emit(
+                "progress",
+                f"Error classified as: {error_type}, detail: {error_detail}")
 
             if error_type == ErrorClassification.UNKNOWN:
                 diagnostics.append(AgentDiagnostic(
@@ -292,13 +338,17 @@ class DebuggingAgent:
             fix_diag = None
 
             if error_type == ErrorClassification.MISSING_MODULE and error_detail:
-                fixed, fix_diag = self.fix_missing_module(error_detail, app_dir, python_path)
+                fixed, fix_diag = self.fix_missing_module(
+                    error_detail, app_dir, python_path)
             elif error_type == ErrorClassification.IMPORT_ERROR and error_detail:
                 # Try installing the module mentioned
-                module_name = error_detail.split("'")[1] if "'" in error_detail else error_detail.split()[0]
-                fixed, fix_diag = self.fix_missing_module(module_name, app_dir, python_path)
+                module_name = error_detail.split(
+                    "'")[1] if "'" in error_detail else error_detail.split()[0]
+                fixed, fix_diag = self.fix_missing_module(
+                    module_name, app_dir, python_path)
             elif error_type == ErrorClassification.VERSION_CONFLICT:
-                fixed, fix_diag = self.fix_version_conflict(error_detail, app_dir, python_path)
+                fixed, fix_diag = self.fix_version_conflict(
+                    error_detail, app_dir, python_path)
             else:
                 diagnostics.append(AgentDiagnostic(
                     agent=self.name,
@@ -316,8 +366,10 @@ class DebuggingAgent:
                 break
 
             # Retry: relaunch the app
-            self._emit("progress", f"Fix applied, relaunching app (pass {attempt})")
-            
+            self._emit(
+                "progress",
+                f"Fix applied, relaunching app (pass {attempt})")
+
             log_file = open(log_path, "w", encoding="utf-8")
             proc = subprocess.Popen(
                 [str(python_path), "-m", "streamlit", "run", "main.py",
@@ -350,7 +402,8 @@ class DebuggingAgent:
             log_file.close()
 
             if healthy:
-                self._emit("completed", 
+                self._emit(
+                    "completed",
                     f"Self-healed after {attempt} pass(es)! App running on port {port}")
                 return AgentResult(
                     success=True,
@@ -376,7 +429,9 @@ class DebuggingAgent:
                     except Exception:
                         pass
 
-        self._emit("failed", f"Self-healing exhausted after {MAX_HEAL_PASSES} passes")
+        self._emit(
+            "failed",
+            f"Self-healing exhausted after {MAX_HEAL_PASSES} passes")
         return AgentResult(
             success=False,
             phase=AgentPhase.DEBUGGING,

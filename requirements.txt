@@ -6,7 +6,7 @@ qrcode[pil]
 python-dotenv
 pyngrok
 fastapi
-uvicorn
+uvicorn[standard]
 websockets
 user-agents
 SpeechRecognition

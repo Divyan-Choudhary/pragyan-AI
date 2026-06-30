@@ -8,6 +8,7 @@ Usage: python3 qa_agent.py
 """
 
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -48,9 +49,19 @@ def test_index_html():
         return ok, f"HTML length={len(html)}, contains script tag={'/assets/index-' in html}"
 
 
+def _find_asset(ext: str) -> str:
+    folder = "frontend/dist/assets"
+    if os.path.exists(folder):
+        for f in os.listdir(folder):
+            if f.startswith("index-") and f.endswith(ext):
+                return f
+    return f"index-placeholder.{ext}"
+
+
 def test_frontend_js():
     # Check that the compiled JS file is served (not 404)
-    req = urllib.request.Request(f"{BASE}/assets/index-BUJrHfIy.js")
+    js_file = _find_asset(".js")
+    req = urllib.request.Request(f"{BASE}/assets/{js_file}")
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             length = len(resp.read())
@@ -60,7 +71,8 @@ def test_frontend_js():
 
 
 def test_frontend_css():
-    req = urllib.request.Request(f"{BASE}/assets/index-DL69NRNd.css")
+    css_file = _find_asset(".css")
+    req = urllib.request.Request(f"{BASE}/assets/{css_file}")
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             length = len(resp.read())
@@ -98,7 +110,8 @@ def test_mobile_route():
 
 
 def test_generate_endpoint():
-    payload = json.dumps({"prompt": "Create a simple hello world app"}).encode()
+    payload = json.dumps(
+        {"prompt": "Create a simple hello world app"}).encode()
     req = urllib.request.Request(
         f"{BASE}/generate",
         data=payload,
@@ -108,7 +121,8 @@ def test_generate_endpoint():
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
             data = json.loads(resp.read())
-            ok = data.get("status") == "success" and len(data.get("code", "")) > 20
+            ok = data.get("status") == "success" and len(
+                data.get("code", "")) > 20
             return ok, f"status={data.get('status')}, code_length={len(data.get('code', ''))}"
     except urllib.error.HTTPError as e:
         body = e.read().decode() if e.fp else ""
@@ -121,7 +135,7 @@ def test_websocket_url():
     # Real WS clients (browser) do the protocol upgrade.
     req = urllib.request.Request(f"{BASE}/ws/chat/qa_test")
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=5):
             # SPA catch-all served index.html — route exists, server running
             return True, "Server responds (WS upgrade happens via real client)"
     except urllib.error.HTTPError as e:

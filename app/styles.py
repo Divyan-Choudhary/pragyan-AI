@@ -41,7 +41,7 @@ def get_css() -> str:
         background-color: #0a0a0a !important;
         border-right: 1px solid #2a2a2a !important; /* Subtle boundary */
     }
-    
+
     /* Sidebar text elements */
     [data-testid="stSidebar"] label, [data-testid="stSidebar"] p, [data-testid="stSidebar"] span {
         color: #ededed !important;
@@ -93,7 +93,7 @@ def get_css() -> str:
         box-shadow: none !important;
         transform: none !important;
     }
-    
+
     /* Placeholder styling */
     input::placeholder, textarea::placeholder {
         color: #666666 !important;
@@ -108,7 +108,7 @@ def get_css() -> str:
         margin-bottom: 12px !important;
         color: #ededed !important;
     }
-    
+
     [data-testid="stChatMessage"] p {
         color: #ededed !important;
     }

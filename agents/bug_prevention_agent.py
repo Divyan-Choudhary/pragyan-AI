@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 class BugPreventionAgent:
     """
     Static analysis agent that catches bugs BEFORE execution.
-    
+
     Performs AST-based analysis, Streamlit-specific checks,
     and can auto-fix common issues in generated code.
     """
@@ -41,7 +41,11 @@ class BugPreventionAgent:
         self.event_bus = event_bus
         self.name = "BugPreventionAgent"
 
-    def _emit(self, event_type: str, message: str, details: Optional[Dict] = None):
+    def _emit(
+            self,
+            event_type: str,
+            message: str,
+            details: Optional[Dict] = None):
         if self.event_bus:
             emit_sync(self.event_bus, AgentEvent(
                 agent=self.name,
@@ -51,7 +55,9 @@ class BugPreventionAgent:
                 details=details,
             ))
 
-    def check_syntax(self, code: str) -> Tuple[bool, Optional[AgentDiagnostic]]:
+    def check_syntax(self,
+                     code: str) -> Tuple[bool,
+                                         Optional[AgentDiagnostic]]:
         """Check for syntax errors in the code."""
         try:
             compile(code, "<generated>", "exec")
@@ -80,20 +86,23 @@ class BugPreventionAgent:
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 func = node.func
-                if (isinstance(func, ast.Attribute) and
-                        isinstance(func.value, ast.Name) and
-                        func.value.id == "st" and
-                        func.attr == "set_page_config"):
+                if (
+                    isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id == "st"
+                    and func.attr == "set_page_config"
+                ):
                     page_config_count += 1
-        
+
         if page_config_count > 1:
-            diagnostics.append(AgentDiagnostic(
-                agent=self.name,
-                severity=AgentSeverity.ERROR,
-                message="Multiple st.set_page_config() calls detected",
-                suggested_fix="st.set_page_config() must be called only once and as the first Streamlit command",
-                auto_fixable=True,
-            ))
+            diagnostics.append(
+                AgentDiagnostic(
+                    agent=self.name,
+                    severity=AgentSeverity.ERROR,
+                    message="Multiple st.set_page_config() calls detected",
+                    suggested_fix="st.set_page_config() must be called only once and as the first Streamlit command",
+                    auto_fixable=True,
+                ))
 
         # Check for missing streamlit import
         has_streamlit_import = False
@@ -107,35 +116,40 @@ class BugPreventionAgent:
                     has_streamlit_import = True
 
         if not has_streamlit_import:
-            diagnostics.append(AgentDiagnostic(
-                agent=self.name,
-                severity=AgentSeverity.ERROR,
-                message="No Streamlit import found — generated code must import streamlit",
-                suggested_fix="Add 'import streamlit as st' at the top of the code",
-                auto_fixable=True,
-            ))
+            diagnostics.append(
+                AgentDiagnostic(
+                    agent=self.name,
+                    severity=AgentSeverity.ERROR,
+                    message="No Streamlit import found — generated code must import streamlit",
+                    suggested_fix="Add 'import streamlit as st' at the top of the code",
+                    auto_fixable=True,
+                ))
 
         # Check for infinite loops without sleep (common AI generation issue)
         for node in ast.walk(tree):
             if isinstance(node, ast.While):
-                if isinstance(node.test, ast.Constant) and node.test.value is True:
+                if isinstance(node.test,
+                              ast.Constant) and node.test.value is True:
                     has_sleep = False
                     has_break = False
                     for child in ast.walk(node):
                         if isinstance(child, ast.Call):
                             func = child.func
-                            if isinstance(func, ast.Attribute) and func.attr in ("sleep", "time"):
+                            if isinstance(
+                                    func, ast.Attribute) and func.attr in (
+                                    "sleep", "time"):
                                 has_sleep = True
                         if isinstance(child, ast.Break):
                             has_break = True
                     if not has_sleep and not has_break:
-                        diagnostics.append(AgentDiagnostic(
-                            agent=self.name,
-                            severity=AgentSeverity.WARNING,
-                            message="Infinite loop detected (while True without sleep or break)",
-                            suggested_fix="Add time.sleep() or a break condition to prevent CPU hogging",
-                            auto_fixable=False,
-                        ))
+                        diagnostics.append(
+                            AgentDiagnostic(
+                                agent=self.name,
+                                severity=AgentSeverity.WARNING,
+                                message="Infinite loop detected (while True without sleep or break)",
+                                suggested_fix="Add time.sleep() or a break condition to prevent CPU hogging",
+                                auto_fixable=False,
+                            ))
 
         return diagnostics
 
@@ -144,11 +158,16 @@ class BugPreventionAgent:
         diagnostics: List[AgentDiagnostic] = []
 
         dangerous_patterns = [
-            (r'\bos\.system\s*\(', "os.system() call detected — potential command injection"),
-            (r'\bsubprocess\.\w+\s*\(.*shell\s*=\s*True', "subprocess with shell=True — potential command injection"),
-            (r'\beval\s*\(', "eval() call detected — potential code injection"),
-            (r'\bexec\s*\((?!.*""".*""")', "exec() call detected — potential code injection"),
-            (r'__import__\s*\(.*input', "__import__ with user input — potential code injection"),
+            (r'\bos\.system\s*\(',
+             "os.system() call detected — potential command injection"),
+            (r'\bsubprocess\.\w+\s*\(.*shell\s*=\s*True',
+             "subprocess with shell=True — potential command injection"),
+            (r'\beval\s*\(',
+             "eval() call detected — potential code injection"),
+            (r'\bexec\s*\((?!.*""".*""")',
+             "exec() call detected — potential code injection"),
+            (r'__import__\s*\(.*input',
+             "__import__ with user input — potential code injection"),
         ]
 
         for pattern, message in dangerous_patterns:
@@ -163,17 +182,21 @@ class BugPreventionAgent:
 
         return diagnostics
 
-    def auto_fix_code(self, code: str, diagnostics: List[AgentDiagnostic]) -> Tuple[str, List[AgentDiagnostic]]:
+    def auto_fix_code(self,
+                      code: str,
+                      diagnostics: List[AgentDiagnostic]) -> Tuple[str,
+                                                                   List[AgentDiagnostic]]:
         """
         Apply automatic fixes to the code based on diagnostics.
-        
+
         Returns the modified code and additional diagnostics about fixes applied.
         """
         fix_diagnostics: List[AgentDiagnostic] = []
         modified = code
 
         # Fix: Add missing streamlit import
-        if any(d.message.startswith("No Streamlit import") for d in diagnostics):
+        if any(d.message.startswith("No Streamlit import")
+               for d in diagnostics):
             if "import streamlit" not in modified:
                 modified = "import streamlit as st\n" + modified
                 fix_diagnostics.append(AgentDiagnostic(
@@ -195,28 +218,31 @@ class BugPreventionAgent:
                         found_first = True
                         new_lines.append(line)
                     else:
-                        new_lines.append(f"# REMOVED duplicate: {line.strip()}")
+                        new_lines.append(
+                            f"# REMOVED duplicate: {line.strip()}")
                 else:
                     new_lines.append(line)
             modified = "\n".join(new_lines)
-            fix_diagnostics.append(AgentDiagnostic(
-                agent=self.name,
-                severity=AgentSeverity.INFO,
-                message="Auto-fix: Removed duplicate st.set_page_config() calls",
-                auto_fixable=True,
-                fixed=True,
-            ))
+            fix_diagnostics.append(
+                AgentDiagnostic(
+                    agent=self.name,
+                    severity=AgentSeverity.INFO,
+                    message="Auto-fix: Removed duplicate st.set_page_config() calls",
+                    auto_fixable=True,
+                    fixed=True,
+                ))
 
         # Fix: Wrap main logic in try-except if not already wrapped
         if not self._has_global_error_handler(modified):
             modified = self._inject_error_handler(modified)
-            fix_diagnostics.append(AgentDiagnostic(
-                agent=self.name,
-                severity=AgentSeverity.INFO,
-                message="Auto-fix: Injected global error handler to prevent blank screens",
-                auto_fixable=True,
-                fixed=True,
-            ))
+            fix_diagnostics.append(
+                AgentDiagnostic(
+                    agent=self.name,
+                    severity=AgentSeverity.INFO,
+                    message="Auto-fix: Injected global error handler to prevent blank screens",
+                    auto_fixable=True,
+                    fixed=True,
+                ))
 
         return modified, fix_diagnostics
 
@@ -237,8 +263,8 @@ class BugPreventionAgent:
             if isinstance(node, ast.If):
                 # Check if __name__ == "__main__" block has try-except
                 test = node.test
-                if (isinstance(test, ast.Compare) and
-                        isinstance(test.left, ast.Name) and test.left.id == "__name__"):
+                if (isinstance(test, ast.Compare) and isinstance(
+                        test.left, ast.Name) and test.left.id == "__name__"):
                     for child in node.body:
                         if isinstance(child, ast.Try):
                             return True
@@ -248,12 +274,13 @@ class BugPreventionAgent:
     def _inject_error_handler(self, code: str) -> str:
         """Inject a global try-except error handler into the code."""
         lines = code.split("\n")
-        
+
         # Find where imports end
         import_end = 0
         for i, line in enumerate(lines):
             stripped = line.strip()
-            if stripped.startswith(("import ", "from ")) or stripped == "" or stripped.startswith("#"):
+            if stripped.startswith(
+                    ("import ", "from ")) or stripped == "" or stripped.startswith("#"):
                 import_end = i + 1
             elif stripped:
                 break
@@ -316,9 +343,12 @@ except Exception as __pragyan_err:
         fixes_applied = sum(1 for d in all_diagnostics if d.fixed)
         issues_found = len(all_diagnostics)
 
-        self._emit("completed",
+        self._emit(
+            "completed",
             f"Analysis complete: {issues_found} issues found, {fixes_applied} auto-fixed",
-            {"issues": issues_found, "fixes": fixes_applied},
+            {
+                "issues": issues_found,
+                "fixes": fixes_applied},
         )
 
         return AgentResult(
@@ -327,6 +357,9 @@ except Exception as __pragyan_err:
             agent_name=self.name,
             diagnostics=all_diagnostics,
             modified_code=modified_code,
-            duration_ms=(time.time() - start) * 1000,
-            metadata={"issues_found": issues_found, "fixes_applied": fixes_applied},
+            duration_ms=(
+                time.time() - start) * 1000,
+            metadata={
+                "issues_found": issues_found,
+                "fixes_applied": fixes_applied},
         )

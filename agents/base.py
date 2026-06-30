@@ -11,7 +11,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +107,7 @@ class AgentEvent:
 class EventBus:
     """
     In-process async event bus for agent communication.
-    
+
     Subscribers register callbacks for event types.
     Events are broadcast to all registered listeners.
     Also maintains a bounded history for late-joining SSE clients.
@@ -191,7 +191,11 @@ def emit_sync(bus: EventBus, event: AgentEvent) -> None:
                 loop.run_until_complete(bus.emit(event))
         except Exception:
             # Last resort: just log it
-            logger.info("[%s] %s: %s", event.agent, event.event_type, event.message)
+            logger.info(
+                "[%s] %s: %s",
+                event.agent,
+                event.event_type,
+                event.message)
 
 
 # Global event bus instance

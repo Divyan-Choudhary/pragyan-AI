@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import uuid
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from agents.base import (
     AgentDiagnostic,
@@ -39,7 +39,7 @@ MAX_PORT = 9000
 class ExecutionAgent:
     """
     Manages the full lifecycle of sandboxed Streamlit applications.
-    
+
     Creates isolated environments, installs dependencies,
     launches apps, and monitors their health.
     """
@@ -49,7 +49,11 @@ class ExecutionAgent:
         self.name = "ExecutionAgent"
         self.dependency_agent = DependencyAgent(event_bus=event_bus)
 
-    def _emit(self, event_type: str, message: str, details: Optional[Dict] = None):
+    def _emit(
+            self,
+            event_type: str,
+            message: str,
+            details: Optional[Dict] = None):
         if self.event_bus:
             emit_sync(self.event_bus, AgentEvent(
                 agent=self.name,
@@ -75,7 +79,9 @@ class ExecutionAgent:
         """Create a virtualenv for the app and return the Python path."""
         venv_dir = app_dir / "venv"
         if not venv_dir.exists():
-            self._emit("progress", f"Creating virtual environment in {app_dir.name}")
+            self._emit(
+                "progress",
+                f"Creating virtual environment in {app_dir.name}")
             subprocess.run(
                 [sys.executable, "-m", "venv", "venv"],
                 cwd=str(app_dir), check=True, capture_output=True, text=True,
@@ -100,7 +106,7 @@ class ExecutionAgent:
     ) -> subprocess.Popen:
         """Launch a Streamlit app and return the process handle."""
         log_path = app_dir / "app.log"
-        
+
         launch_cmd = [
             str(python_path), "-m", "streamlit", "run", "main.py",
             "--server.port", str(port),
@@ -165,7 +171,7 @@ class ExecutionAgent:
         """
         start = time.time()
         diagnostics: List[AgentDiagnostic] = []
-        
+
         app_id = f"app_{uuid.uuid4().hex[:6]}"
         app_dir = pathlib.Path("generated_apps") / app_id
         app_dir.mkdir(parents=True, exist_ok=True)
@@ -184,13 +190,14 @@ class ExecutionAgent:
             # Install dependencies
             self._emit("progress", "Installing dependencies")
             install_ok, install_diags = self.dependency_agent.install_dependencies(
-                app_dir, python_path, requirements,
-            )
+                app_dir, python_path, requirements, )
             diagnostics.extend(install_diags)
 
             if not install_ok:
                 # Non-critical failures are ok, we'll try to run anyway
-                self._emit("progress", "Some dependencies failed, attempting launch anyway")
+                self._emit(
+                    "progress",
+                    "Some dependencies failed, attempting launch anyway")
 
             # Find port and launch
             port = self._find_free_port()
@@ -221,7 +228,7 @@ class ExecutionAgent:
             else:
                 # App failed to start — read logs for debugging agent
                 log_content = self.read_app_log(app_dir)
-                
+
                 # Kill the failed process
                 try:
                     if proc.poll() is None:
@@ -235,7 +242,7 @@ class ExecutionAgent:
                 diagnostics.append(AgentDiagnostic(
                     agent=self.name,
                     severity=AgentSeverity.ERROR,
-                    message=f"App failed to start within 60 seconds",
+                    message="App failed to start within 60 seconds",
                     details=log_content[-1500:] if log_content else "No logs available",
                     auto_fixable=True,
                 ))

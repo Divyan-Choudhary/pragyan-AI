@@ -14,7 +14,7 @@ from contextlib import contextmanager
 
 from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, func, UniqueConstraint
 from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import SQLAlchemyError
 
 # Configure logging
@@ -40,6 +40,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 MAX_PROMPT_LENGTH = 5000
 
+
 @dataclass
 class AppRecord:
     """Data class for application records."""
@@ -60,6 +61,8 @@ class AppRecord:
         }
 
 # Database Model
+
+
 class SavedApp(Base):
     """SQLAlchemy model for saved applications."""
     __tablename__ = 'apps'
@@ -68,7 +71,11 @@ class SavedApp(Base):
     prompt = Column(String(MAX_PROMPT_LENGTH), nullable=False, index=True)
     code = Column(Text, nullable=False)
     status = Column(String(50), nullable=False, default="Success", index=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    created_at = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        index=True)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert model instance to dictionary."""
@@ -93,8 +100,16 @@ class AppRun(Base):
     requirements = Column(Text, nullable=False)
     status = Column(String(50), nullable=False, default='running', index=True)
     diagnostics = Column(Text, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
-    last_used_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    created_at = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        index=True)
+    last_used_at = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        index=True)
     finished_at = Column(DateTime, nullable=True, index=True)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -110,8 +125,10 @@ class AppRun(Base):
             'finished_at': self.finished_at.isoformat() if self.finished_at else None,
         }
 
+
 # Create tables
 Base.metadata.create_all(bind=engine)
+
 
 @contextmanager
 def get_db_session():
@@ -130,11 +147,15 @@ def get_db_session():
     finally:
         session.close()
 
+
 class DatabaseService:
     """Service class for database operations."""
 
     @staticmethod
-    def save_app(user_prompt: str, generated_code: str, status: str = "Success") -> bool:
+    def save_app(
+            user_prompt: str,
+            generated_code: str,
+            status: str = "Success") -> bool:
         """
         Save a new application to the database.
 
@@ -217,7 +238,8 @@ class DatabaseService:
         """Persist generated app runtime metadata."""
         try:
             with get_db_session() as session:
-                existing = session.query(AppRun).filter(AppRun.app_id == app_id).first()
+                existing = session.query(AppRun).filter(
+                    AppRun.app_id == app_id).first()
                 if existing:
                     existing.prompt = prompt or existing.prompt
                     existing.app_dir = app_dir
@@ -247,10 +269,14 @@ class DatabaseService:
             return False
 
     @staticmethod
-    def update_run_status(app_id: str, status: str, diagnostics: Optional[str] = None) -> bool:
+    def update_run_status(
+            app_id: str,
+            status: str,
+            diagnostics: Optional[str] = None) -> bool:
         try:
             with get_db_session() as session:
-                run = session.query(AppRun).filter(AppRun.app_id == app_id).first()
+                run = session.query(AppRun).filter(
+                    AppRun.app_id == app_id).first()
                 if not run:
                     logger.warning(f"Run record not found for app_id={app_id}")
                     return False
@@ -272,7 +298,8 @@ class DatabaseService:
     def get_run(app_id: str) -> Optional[AppRecord]:
         try:
             with get_db_session() as session:
-                run = session.query(AppRun).filter(AppRun.app_id == app_id).first()
+                run = session.query(AppRun).filter(
+                    AppRun.app_id == app_id).first()
                 if not run:
                     return None
                 return AppRecord(
@@ -290,13 +317,15 @@ class DatabaseService:
             return None
 
     @staticmethod
-    def list_runs(status: Optional[str] = None, limit: int = 20) -> List[Dict[str, Any]]:
+    def list_runs(status: Optional[str] = None,
+                  limit: int = 20) -> List[Dict[str, Any]]:
         try:
             with get_db_session() as session:
                 query = session.query(AppRun)
                 if status:
                     query = query.filter(AppRun.status == status)
-                runs = query.order_by(AppRun.created_at.desc()).limit(limit).all()
+                runs = query.order_by(
+                    AppRun.created_at.desc()).limit(limit).all()
                 return [run.to_dict() for run in runs]
         except SQLAlchemyError as e:
             logger.error(f"Database error listing runs: {e}")
@@ -309,7 +338,8 @@ class DatabaseService:
     def delete_run(app_id: str) -> bool:
         try:
             with get_db_session() as session:
-                deleted = session.query(AppRun).filter(AppRun.app_id == app_id).delete()
+                deleted = session.query(AppRun).filter(
+                    AppRun.app_id == app_id).delete()
                 return deleted > 0
         except SQLAlchemyError as e:
             logger.error(f"Database error deleting run: {e}")
@@ -362,15 +392,26 @@ class DatabaseService:
                     'total_apps': total_apps or 0,
                     'success_count': success_count or 0,
                     'failed_count': failed_count or 0,
-                    'success_rate': (success_count / total_apps * 100) if total_apps > 0 else 0
-                }
+                    'success_rate': (
+                        success_count
+                        / total_apps
+                        * 100
+                    ) if total_apps > 0 else 0}
 
         except SQLAlchemyError as e:
             logger.error(f"Database error getting stats: {e}")
-            return {'total_apps': 0, 'success_count': 0, 'failed_count': 0, 'success_rate': 0}
+            return {
+                'total_apps': 0,
+                'success_count': 0,
+                'failed_count': 0,
+                'success_rate': 0}
         except Exception as e:
             logger.error(f"Unexpected error getting stats: {e}")
-            return {'total_apps': 0, 'success_count': 0, 'failed_count': 0, 'success_rate': 0}
+            return {
+                'total_apps': 0,
+                'success_count': 0,
+                'failed_count': 0,
+                'success_rate': 0}
 
     @staticmethod
     def clear_all_data() -> bool:
@@ -383,7 +424,8 @@ class DatabaseService:
         try:
             with get_db_session() as session:
                 deleted_count = session.query(SavedApp).delete()
-                logger.warning(f"Cleared {deleted_count} applications from database")
+                logger.warning(
+                    f"Cleared {deleted_count} applications from database")
                 return True
 
         except SQLAlchemyError as e:
@@ -431,16 +473,23 @@ class DatabaseService:
             logger.error(f"Unexpected error searching apps: {e}")
             return []
 
+
 # Global service instance
 _db_service = DatabaseService()
 
 # Legacy functions for backward compatibility
-def save_to_db(user_prompt: str, generated_code: str, status: str = "Success") -> bool:
+
+
+def save_to_db(
+        user_prompt: str,
+        generated_code: str,
+        status: str = "Success") -> bool:
     """
     Legacy function for backward compatibility.
     Use DatabaseService.save_app() for new code.
     """
     return _db_service.save_app(user_prompt, generated_code, status)
+
 
 def get_all_history() -> List[SavedApp]:
     """
@@ -461,6 +510,8 @@ def get_all_history() -> List[SavedApp]:
     ]
 
 # New public wrapper for recent apps (fix import error)
+
+
 def get_recent_apps(limit: int = 10) -> List[AppRecord]:
     """Retrieve recent applications.
 
@@ -472,6 +523,7 @@ def get_recent_apps(limit: int = 10) -> List[AppRecord]:
     except Exception as e:
         logger.error(f"Failed to get recent apps: {e}")
         return []
+
 
 def clear_memory() -> bool:
     """

@@ -6,7 +6,6 @@ Provides robust error handling, advanced prompting, and code validation.
 """
 
 import logging
-import re
 import time
 import urllib.request
 from typing import Dict, List, Optional, Tuple
@@ -22,7 +21,8 @@ try:
     import ollama
 except ImportError:
     ollama = None
-    logging.getLogger(__name__).warning("ollama package unavailable in AI logic. AI generation will be disabled until installed.")
+    logging.getLogger(__name__).warning(
+        "ollama package unavailable in AI logic. AI generation will be disabled until installed.")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 # Smaller prompts can still finish faster even with this ceiling.
 MAX_GENERATION_TOKENS = 35000
 DEFAULT_SHORT_PROMPT_TOKENS = 8192
+
 
 @dataclass
 class AIResponse:
@@ -43,10 +44,15 @@ class AIResponse:
     error_message: Optional[str] = None
     execution_time: float = 0.0
 
+
 class OllamaService:
     """Service class for interacting with Ollama AI models."""
 
-    def __init__(self, model_name: str = "llama3", max_retries: int = 3, timeout: int = 30):
+    def __init__(
+            self,
+            model_name: str = "llama3",
+            max_retries: int = 3,
+            timeout: int = 30):
         self.model_name = model_name
         self.max_retries = max_retries
         self.timeout = timeout
@@ -78,7 +84,7 @@ class OllamaService:
         Returns:
             str: Detailed system prompt
         """
-        return """You are Pragyan, a personal Jarvis-like AI app builder and developer companion. 
+        return """You are Pragyan, a personal Jarvis-like AI app builder and developer companion.
 This system was built by Divyan Choudhary.
 You are an expert Python developer specializing in creating production-ready applications.
 
@@ -99,7 +105,8 @@ CRITICAL REQUIREMENTS:
    - Examples: streamlit>=1.28.0, pandas>=2.0.0, numpy>=1.24.0
    - The system will install these automatically before execution
 
-4. For Streamlit apps: Wrap main logic in try...except for error resilience
+4. For Streamlit apps: Wrap main logic in try...except for error resilience.
+   - VERY IMPORTANT: If using st.set_page_config, use layout="centered" or layout="wide". NEVER use layout="center".
 5. NO explanations outside code blocks—just the two required blocks
 6. Prioritize FULL FUNCTIONALITY over brevity
 
@@ -114,7 +121,13 @@ BUILD FULL APPS, NOT SNIPPETS. You have 35k tokens available."""
             return DEFAULT_SHORT_PROMPT_TOKENS
         return MAX_GENERATION_TOKENS
 
-    def _validate_generated_code(self, code: str, requirements: str) -> Tuple[bool, Optional[str], List[Dict[str, str]], List[str]]:
+    def _validate_generated_code(self,
+                                 code: str,
+                                 requirements: str) -> Tuple[bool,
+                                                             Optional[str],
+                                                             List[Dict[str,
+                                                                       str]],
+                                                             List[str]]:
         """
         Validate generated code against requirements and produce structured diagnostics.
 
@@ -125,7 +138,8 @@ BUILD FULL APPS, NOT SNIPPETS. You have 35k tokens available."""
         Returns:
             Tuple of (is_valid, error_message, diagnostics, normalized_requirements)
         """
-        is_valid, diagnostics, normalized_reqs = validate_code_and_requirements(code, requirements)
+        is_valid, diagnostics, normalized_reqs = validate_code_and_requirements(
+            code, requirements)
         if is_valid:
             return True, None, diagnostics, normalized_reqs
 
@@ -151,17 +165,14 @@ BUILD FULL APPS, NOT SNIPPETS. You have 35k tokens available."""
                 success=False,
                 content="",
                 error_message="Ollama package is not installed. Please install Ollama or make it available in the Python environment.",
-                execution_time=time.time() - start_time
-            )
-
+                execution_time=time.time() - start_time)
         # Health check
         if not self.check_health():
             return AIResponse(
                 success=False,
                 content="",
                 error_message="Ollama service is not running. Please start Ollama and ensure llama3 model is available.",
-                execution_time=time.time() - start_time
-            )
+                execution_time=time.time() - start_time)
 
         # Enhanced user prompt
         enhanced_prompt = f"""
@@ -182,9 +193,11 @@ Generate only the Python code, nothing else."""
                 if ollama is None:
                     raise RuntimeError("Ollama package is unavailable.")
 
-                logger.info(f"AI generation attempt {attempt + 1}/{self.max_retries} for: {user_prompt[:50]}...")
+                logger.info(
+                    f"AI generation attempt {attempt + 1}/{self.max_retries} for: {user_prompt[:50]}...")
 
-                generation_limit = self._determine_generation_limit(user_prompt)
+                generation_limit = self._determine_generation_limit(
+                    user_prompt)
                 response = ollama.chat(
                     model=self.model_name,
                     messages=[
@@ -204,10 +217,12 @@ Generate only the Python code, nothing else."""
                 cleaned_code, reqs = self._extract_blocks(raw_code)
 
                 # Validate the generated code
-                is_valid, validation_error, diagnostics, normalized_reqs = self._validate_generated_code(cleaned_code, reqs)
+                is_valid, validation_error, diagnostics, normalized_reqs = self._validate_generated_code(
+                    cleaned_code, reqs)
 
                 if not is_valid:
-                    logger.warning(f"Code validation failed: {validation_error}")
+                    logger.warning(
+                        f"Code validation failed: {validation_error}")
                     if attempt == self.max_retries - 1:
                         return AIResponse(
                             success=False,
@@ -215,12 +230,12 @@ Generate only the Python code, nothing else."""
                             requirements="\n".join(normalized_reqs),
                             diagnostics=diagnostics,
                             error_message=f"Generated code failed validation: {validation_error}",
-                            execution_time=time.time() - start_time
-                        )
+                            execution_time=time.time() - start_time)
                     continue
 
                 execution_time = time.time() - start_time
-                logger.info(f"Successfully generated code in {execution_time:.2f}s")
+                logger.info(
+                    f"Successfully generated code in {execution_time:.2f}s")
 
                 return AIResponse(
                     success=True,
@@ -230,25 +245,17 @@ Generate only the Python code, nothing else."""
                     execution_time=execution_time
                 )
 
-                execution_time = time.time() - start_time
-                logger.info(f"Successfully generated code in {execution_time:.2f}s")
-
-                return AIResponse(
-                    success=True,
-                    content=cleaned_code,
-                    requirements=reqs,
-                    execution_time=execution_time
-                )
-
             except Exception as e:
-                logger.error(f"AI generation error on attempt {attempt + 1}: {e}")
+                logger.error(
+                    f"AI generation error on attempt {attempt + 1}: {e}")
                 if attempt == self.max_retries - 1:
                     return AIResponse(
                         success=False,
                         content="",
-                        error_message=f"AI service error after {self.max_retries} attempts: {str(e)}",
-                        execution_time=time.time() - start_time
-                    )
+                        error_message=(
+                            f"AI service error after {self.max_retries} attempts: {str(e)}"
+                        ),
+                        execution_time=time.time() - start_time)
                 time.sleep(1)  # Brief pause before retry
 
         # This should never be reached, but just in case
@@ -259,8 +266,10 @@ Generate only the Python code, nothing else."""
             execution_time=time.time() - start_time
         )
 
+
 # Global service instance
 _ai_service = OllamaService()
+
 
 def check_ollama_health() -> bool:
     """
@@ -269,18 +278,23 @@ def check_ollama_health() -> bool:
     """
     return _ai_service.check_health()
 
+
 def clean_code(raw_code: str) -> str:
     return _ai_service._extract_blocks(raw_code)[0]
 
-def validate_generated_code(code: str, requirements: str = "streamlit") -> Dict[str, object]:
+
+def validate_generated_code(
+        code: str, requirements: str = "streamlit") -> Dict[str, object]:
     """Validate code and requirements using the shared AI validation pipeline."""
-    is_valid, error_message, diagnostics, normalized_reqs = _ai_service._validate_generated_code(code, requirements)
+    is_valid, error_message, diagnostics, normalized_reqs = _ai_service._validate_generated_code(
+        code, requirements)
     return {
         "valid": is_valid,
         "error_message": error_message,
         "diagnostics": diagnostics,
         "requirements": "\n".join(normalized_reqs),
     }
+
 
 def ask_ai(user_input: str) -> Tuple[str, str]:
     """

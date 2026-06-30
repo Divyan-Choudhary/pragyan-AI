@@ -11,7 +11,6 @@ import re
 import shutil
 import subprocess
 import threading
-import time
 from typing import Optional, Dict, Any
 from urllib.parse import urlparse
 import socket
@@ -30,6 +29,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Data classes
+
+
 class TunnelResult:
     def __init__(
         self,
@@ -47,18 +48,25 @@ class TunnelResult:
         self.tunnel_type = tunnel_type
         self.error_message = error_message
 
+
 class QRCodeResult:
-    def __init__(self, success: bool, image_data: bytes = None, error_message: str = None):
+    def __init__(
+            self,
+            success: bool,
+            image_data: bytes = None,
+            error_message: str = None):
         self.success = success
         self.image_data = image_data
         self.error_message = error_message
+
 
 class TunnelService:
     """Service for creating secure tunnels to local applications."""
 
     def __init__(self):
         self.ngrok_available = ngrok is not None
-        self.cloudflared_available = self._is_executable_available("cloudflared")
+        self.cloudflared_available = self._is_executable_available(
+            "cloudflared")
         self.localtunnel_available = self._is_executable_available("lt")
 
     def _is_executable_available(self, executable: str) -> bool:
@@ -98,19 +106,28 @@ class TunnelService:
             if not parsed.hostname:
                 return False
 
-            socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80))
+            socket.getaddrinfo(
+                parsed.hostname, parsed.port or (
+                    443 if parsed.scheme == 'https' else 80))
         except Exception as exc:
-            logger.warning("Tunnel URL DNS resolution failed for %s: %s", url, exc)
+            logger.warning(
+                "Tunnel URL DNS resolution failed for %s: %s", url, exc)
             return False
 
         try:
             resp = requests.get(url, timeout=5, allow_redirects=True)
             return resp.status_code < 500
         except Exception as exc:
-            logger.warning("Tunnel URL reachability check failed for %s: %s", url, exc)
+            logger.warning(
+                "Tunnel URL reachability check failed for %s: %s", url, exc)
             return False
 
-    def create_tunnel(self, port: int = 8000, protocol: str = "http", allow_local_fallback: bool = False) -> TunnelResult:
+    def create_tunnel(
+            self,
+            port: int = 8000,
+            protocol: str = "http",
+            allow_local_fallback: bool = False,
+            on_url_change=None) -> TunnelResult:
         """
         Create a secure tunnel to the local FastAPI backend.
         Precedence: Cloudflare -> Ngrok -> LocalTunnel.
@@ -120,59 +137,70 @@ class TunnelService:
         # 1. Try Cloudflare first (no auth, high stability)
         if self.cloudflared_available:
             try:
-                import queue
-                logger.info("Attempting to create Cloudflare tunnel...")
-                q = queue.Queue()
+                import time
+                logger.info("Attempting to create Cloudflare tunnel with self-healing loop...")
+                tunnel_event = threading.Event()
+                tunnel_info = {"url": None}
 
                 def run_cloudflare():
-                    try:
-                        # Try to stop any stale cloudflared tunnel processes on this port.
-                        subprocess.run(
-                            ["pkill", "-f", f"cloudflared tunnel --url http://localhost:{port}"],
-                            stderr=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL,
-                        )
-                    except Exception:
-                        pass
+                    while True:
+                        try:
+                            # Try to stop any stale cloudflared tunnel processes
+                            subprocess.run(
+                                ["pkill", "-f", "cloudflared tunnel"],
+                                stderr=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL,
+                            )
+                        except Exception:
+                            pass
 
-                    proc = subprocess.Popen(
-                        ["cloudflared", "tunnel", "--url", f"http://localhost:{port}"],
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        bufsize=1,
-                    )
-                    for line in proc.stdout or []:
-                        q.put(line)
+                        try:
+                            # Use stability flags to maximize websocket uptime
+                            proc = subprocess.Popen(
+                                ["cloudflared", "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://localhost:{port}"],
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT,
+                                text=True,
+                                bufsize=1,
+                            )
+                            for line in proc.stdout or []:
+                                match = re.search(r"https://[-a-z0-9]+\.trycloudflare\.com", line)
+                                if match:
+                                    public_url = match.group(0)
+                                    if self._validate_remote_url(public_url):
+                                        if not tunnel_event.is_set():
+                                            tunnel_info["url"] = public_url
+                                            tunnel_event.set()
+                                        elif on_url_change:
+                                            # Notify the system if the tunnel restarted and got a new URL
+                                            on_url_change(public_url, "cloudflare")
+                            logger.warning("Cloudflare tunnel process exited. Restarting in 3 seconds...")
+                            time.sleep(3)
+                        except Exception as e:
+                            logger.warning(f"Cloudflare loop error: {e}")
+                            time.sleep(3)
 
                 thread = threading.Thread(target=run_cloudflare, daemon=True)
                 thread.start()
 
-                for _ in range(50):
-                    try:
-                        line = q.get(timeout=0.1)
-                        match = re.search(r"https://[-a-z0-9]+\.trycloudflare\.com", line)
-                        if match:
-                            public_url = match.group(0)
-                            if self._validate_remote_url(public_url):
-                                local_url = self.get_local_url(port)
-                                logger.info(f"✓ Cloudflare tunnel activated: {public_url}")
-                                return TunnelResult(
-                                    success=True,
-                                    url=public_url,
-                                    public_url=public_url,
-                                    local_url=local_url,
-                                    tunnel_type="cloudflare",
-                                )
-                            logger.warning("Cloudflare tunnel URL invalid or unreachable: %s", public_url)
-                    except queue.Empty:
-                        continue
-
-                logger.warning("Cloudflare did not return a public URL within timeout")
+                if tunnel_event.wait(timeout=15.0):
+                    public_url = tunnel_info["url"]
+                    local_url = self.get_local_url(port)
+                    logger.info(f"✓ Cloudflare tunnel activated: {public_url}")
+                    return TunnelResult(
+                        success=True,
+                        url=public_url,
+                        public_url=public_url,
+                        local_url=local_url,
+                        tunnel_type="cloudflare",
+                    )
+                else:
+                    logger.warning("Cloudflare did not return a public URL within timeout")
             except Exception as e:
                 logger.warning("Cloudflare tunnel failed: %s", e)
         else:
-            logger.info("cloudflared not installed. Install with: brew install cloudflare/cloudflare/cloudflared")
+            logger.info(
+                "cloudflared not installed. Install with: brew install cloudflare/cloudflare/cloudflared")
 
         # 2. Try Ngrok as secondary fallback
         if self.ngrok_available:
@@ -190,11 +218,13 @@ class TunnelService:
                             local_url=local_url,
                             tunnel_type="ngrok",
                         )
-                    logger.warning("Ngrok tunnel URL invalid or unreachable: %s", public_url)
+                    logger.warning(
+                        "Ngrok tunnel URL invalid or unreachable: %s", public_url)
             except Exception as e:
                 logger.warning("Ngrok tunnel failed: %s", e)
         else:
-            logger.info("pyngrok not installed. Install with: pip install pyngrok")
+            logger.info(
+                "pyngrok not installed. Install with: pip install pyngrok")
 
         # 3. Try LocalTunnel as tertiary fallback
         if self.localtunnel_available:
@@ -202,7 +232,13 @@ class TunnelService:
                 logger.info("Attempting to create LocalTunnel...")
                 import random
                 import string
-                subdomain = ''.join(random.choices(string.ascii_lowercase + string.digits, k=8))
+                subdomain = ''.join(
+                    random.choices(
+                        string.ascii_lowercase
+                        + string.digits,
+                        k=8,
+                    )
+                )
 
                 process = subprocess.Popen(
                     ["lt", "--port", str(port), "--subdomain", subdomain],
@@ -216,11 +252,16 @@ class TunnelService:
                         public_url = match.group(0).strip()
                         if self._validate_remote_url(public_url):
                             local_url = self.get_local_url(port)
-                            logger.info(f"✓ LocalTunnel activated: {public_url}")
+                            logger.info(
+                                f"✓ LocalTunnel activated: {public_url}")
+
                             def drain_stdout(p):
-                                for _ in p.stdout or []: pass
+                                for _ in p.stdout or []:
+                                    pass
                                 p.wait()
-                            threading.Thread(target=drain_stdout, args=(process,), daemon=True).start()
+                            threading.Thread(
+                                target=drain_stdout, args=(
+                                    process,), daemon=True).start()
                             return TunnelResult(
                                 success=True,
                                 url=public_url,
@@ -228,11 +269,13 @@ class TunnelService:
                                 local_url=local_url,
                                 tunnel_type="localtunnel",
                             )
-                        logger.warning("LocalTunnel URL invalid or unreachable: %s", public_url)
+                        logger.warning(
+                            "LocalTunnel URL invalid or unreachable: %s", public_url)
             except Exception as e:
                 logger.warning("LocalTunnel tunnel failed: %s", e)
         else:
-            logger.info("localtunnel not installed. Install with: npm install -g localtunnel")
+            logger.info(
+                "localtunnel not installed. Install with: npm install -g localtunnel")
 
         # No secure tunnel available
         if allow_local_fallback:
@@ -249,17 +292,11 @@ class TunnelService:
         logger.error(
             "✗ No secure tunnel available. "
             "Install one of: cloudflared (recommended), ngrok, or localtunnel. "
-            "See README for instructions."
-        )
+            "See README for instructions.")
         return TunnelResult(
-            success=False,
-            url=None,
-            tunnel_type=None,
-            error_message=(
+            success=False, url=None, tunnel_type=None, error_message=(
                 "No secure tunnel available. Install cloudflared, ngrok, or localtunnel. "
-                "See README for setup instructions."
-            ),
-        )
+                "See README for setup instructions."), )
 
     def _cleanup_tunnels(self) -> None:
         """Clean up any existing tunnels."""
@@ -299,6 +336,7 @@ class TunnelService:
                 info["ngrok_error"] = str(e)
 
         return info
+
 
 class QRCodeService:
     """Service for generating QR codes."""
@@ -359,9 +397,11 @@ class QRCodeService:
             logger.error(error_msg)
             return QRCodeResult(success=False, error_message=error_msg)
 
+
 # Global service instances
 _tunnel_service = TunnelService()
 _qr_service = QRCodeService()
+
 
 def start_tunnel(port: int = 8000) -> Optional[str]:
     """
@@ -371,7 +411,10 @@ def start_tunnel(port: int = 8000) -> Optional[str]:
     result = _tunnel_service.create_tunnel(port)
     return result.url if result.success else None
 
-def generate_qr_code(url: str, filename: str = "mobile_qr.png") -> Optional[str]:
+
+def generate_qr_code(
+        url: str,
+        filename: str = "mobile_qr.png") -> Optional[str]:
     """
     Generate a QR code file for the mobile access URL and return the saved path.
     """
@@ -393,6 +436,7 @@ def generate_qr_code(url: str, filename: str = "mobile_qr.png") -> Optional[str]
     except Exception as e:
         logger.error(f"QR code generation failed: {e}")
         return None
+
 
 def get_tunnel_info() -> Dict[str, Any]:
     """Get information about current tunnel status."""

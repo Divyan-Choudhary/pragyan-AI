@@ -6,7 +6,8 @@ This is critical for the Dependency Agent to auto-install missing packages.
 """
 
 # Maps import names (what you write in `import X`) to pip package names.
-# Covers 500+ common packages used in data science, web, ML, and Streamlit apps.
+# Covers 500+ common packages used in data science, web, ML, and Streamlit
+# apps.
 IMPORT_TO_PACKAGE: dict[str, str] = {
     # ── Core Data Science ──────────────────────────────────────────────────
     "pandas": "pandas",
@@ -307,7 +308,8 @@ IMPORT_TO_PACKAGE: dict[str, str] = {
     "gitlab": "python-gitlab",
 }
 
-# Packages that are part of the Python standard library and should NEVER be installed
+# Packages that are part of the Python standard library and should NEVER
+# be installed
 STDLIB_MODULES: frozenset[str] = frozenset({
     "abc", "aifc", "argparse", "array", "ast", "asynchat", "asyncio",
     "asyncore", "atexit", "base64", "bdb", "binascii", "binhex",
@@ -366,22 +368,22 @@ PRELOAD_PACKAGES: list[str] = [
 def resolve_import_to_package(import_name: str) -> str | None:
     """
     Resolve a Python import name to its PyPI package name.
-    
+
     Returns None if the import is a stdlib module.
     Returns the import name itself if not found in the map (best-effort).
     """
     if import_name in STDLIB_MODULES:
         return None
-    
+
     # Check direct mapping
     if import_name in IMPORT_TO_PACKAGE:
         pkg = IMPORT_TO_PACKAGE[import_name]
         return pkg if pkg else None  # Empty string means stdlib
-    
+
     # Try with underscores replaced by hyphens (common convention)
     hyphenated = import_name.replace("_", "-")
     if hyphenated != import_name:
         return hyphenated
-    
+
     # Return the import name as-is (pip will figure it out or fail gracefully)
     return import_name

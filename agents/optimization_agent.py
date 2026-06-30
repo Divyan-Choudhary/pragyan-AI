@@ -10,7 +10,6 @@ Responsible for:
 
 import logging
 import pathlib
-import shutil
 import time
 from typing import Dict, List, Optional
 
@@ -32,7 +31,7 @@ PIP_CACHE_DIR = pathlib.Path("generated_apps/.pip_cache")
 class OptimizationAgent:
     """
     Post-launch optimization agent.
-    
+
     Analyzes app performance and suggests/applies optimizations.
     """
 
@@ -40,7 +39,11 @@ class OptimizationAgent:
         self.event_bus = event_bus
         self.name = "OptimizationAgent"
 
-    def _emit(self, event_type: str, message: str, details: Optional[Dict] = None):
+    def _emit(
+            self,
+            event_type: str,
+            message: str,
+            details: Optional[Dict] = None):
         if self.event_bus:
             emit_sync(self.event_bus, AgentEvent(
                 agent=self.name,
@@ -80,7 +83,8 @@ class OptimizationAgent:
         if not PIP_CACHE_DIR.exists():
             return {"exists": False, "size_mb": 0}
 
-        total = sum(f.stat().st_size for f in PIP_CACHE_DIR.rglob("*") if f.is_file())
+        total = sum(
+            f.stat().st_size for f in PIP_CACHE_DIR.rglob("*") if f.is_file())
         return {
             "exists": True,
             "size_mb": round(total / (1024 * 1024), 1),
@@ -93,33 +97,36 @@ class OptimizationAgent:
         self._emit("started", "Running optimization analysis")
 
         cache_info = self.check_pip_cache()
-        
+
         if cache_info.get("size_mb", 0) > 500:
-            diagnostics.append(AgentDiagnostic(
-                agent=self.name,
-                severity=AgentSeverity.WARNING,
-                message=f"Pip cache is {cache_info['size_mb']}MB — consider cleanup",
-                suggested_fix="Run /cleanup endpoint or delete generated_apps/.pip_cache",
-                auto_fixable=True,
-            ))
+            diagnostics.append(
+                AgentDiagnostic(
+                    agent=self.name,
+                    severity=AgentSeverity.WARNING,
+                    message=f"Pip cache is {cache_info['size_mb']}MB — consider cleanup",
+                    suggested_fix="Run /cleanup endpoint or delete generated_apps/.pip_cache",
+                    auto_fixable=True,
+                ))
 
         if app_dir and app_dir.exists():
             size_info = self.analyze_app_size(app_dir)
-            
+
             if size_info["venv_mb"] > 200:
-                diagnostics.append(AgentDiagnostic(
-                    agent=self.name,
-                    severity=AgentSeverity.INFO,
-                    message=f"App venv is {size_info['venv_mb']}MB — normal for data science deps",
-                ))
-            
+                diagnostics.append(
+                    AgentDiagnostic(
+                        agent=self.name,
+                        severity=AgentSeverity.INFO,
+                        message=f"App venv is {size_info['venv_mb']}MB — normal for data science deps",
+                    ))
+
             if size_info["log_mb"] > 10:
-                diagnostics.append(AgentDiagnostic(
-                    agent=self.name,
-                    severity=AgentSeverity.WARNING,
-                    message=f"App logs are {size_info['log_mb']}MB — truncating recommended",
-                    auto_fixable=True,
-                ))
+                diagnostics.append(
+                    AgentDiagnostic(
+                        agent=self.name,
+                        severity=AgentSeverity.WARNING,
+                        message=f"App logs are {size_info['log_mb']}MB — truncating recommended",
+                        auto_fixable=True,
+                    ))
 
         self._emit("completed", "Optimization analysis complete")
 

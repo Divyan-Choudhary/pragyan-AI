@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 class VerificationAgent:
     """
     Post-launch verification agent.
-    
+
     Validates that the app is not just running (HTTP 200)
     but actually functional (serves real Streamlit content,
     no error pages, no blank screens).
@@ -40,7 +40,11 @@ class VerificationAgent:
         self.event_bus = event_bus
         self.name = "VerificationAgent"
 
-    def _emit(self, event_type: str, message: str, details: Optional[Dict] = None):
+    def _emit(
+            self,
+            event_type: str,
+            message: str,
+            details: Optional[Dict] = None):
         if self.event_bus:
             emit_sync(self.event_bus, AgentEvent(
                 agent=self.name,
@@ -79,17 +83,17 @@ class VerificationAgent:
             has_streamlit_app = "stApp" in html or "streamlitApp" in html
             has_root_element = '<div id="root">' in html or '<div id="stApp">' in html
             has_script = "<script" in html
-            has_style = "<style" in html or "stylesheet" in html
+            "<style" in html or "stylesheet" in html
             is_error_page = "Error" in html[:500] and "Traceback" in html
 
             # Content length check
             content_ok = len(html) > 500
 
             passed = (
-                content_ok and
-                (has_streamlit_app or has_root_element) and
-                has_script and
-                not is_error_page
+                content_ok
+                and (has_streamlit_app or has_root_element)
+                and has_script
+                and not is_error_page
             )
 
             return {
@@ -196,7 +200,7 @@ class VerificationAgent:
         # Evaluate results
         all_passed = all(c["passed"] for c in checks)
         critical_passed = http_result["passed"]  # At minimum, HTTP must work
-        
+
         # Calculate confidence
         passed_count = sum(1 for c in checks if c["passed"])
         confidence = passed_count / len(checks) if checks else 0
@@ -212,11 +216,15 @@ class VerificationAgent:
             ))
 
         if all_passed:
-            self._emit("completed", f"All {len(checks)} checks passed — app verified!")
+            self._emit(
+                "completed", f"All {len(checks)} checks passed — app verified!")
         elif critical_passed:
-            self._emit("completed", f"{passed_count}/{len(checks)} checks passed — app partially verified")
+            self._emit(
+                "completed", f"{passed_count}/{len(checks)} checks passed — app partially verified")
         else:
-            self._emit("failed", "App verification failed — HTTP health check failed")
+            self._emit(
+                "failed",
+                "App verification failed — HTTP health check failed")
 
         return AgentResult(
             success=critical_passed,

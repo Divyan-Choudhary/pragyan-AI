@@ -18,6 +18,12 @@ type AppHistoryItem = {
   prompt?: string;
 };
 
+type LibraryApp = {
+  id: string;
+  name: string;
+  code: string;
+};
+
 type ApiResponse = {
   status: string;
   message?: string;
@@ -47,10 +53,31 @@ export default function WorkspacePanel() {
   const [logModalAppId, setLogModalAppId] = useState<string | null>(null);
   const [logText, setLogText] = useState('');
   const [isLogLoading, setIsLogLoading] = useState(false);
+  const [libraryApps, setLibraryApps] = useState<LibraryApp[]>([]);
+  const [suggestions, setSuggestions] = useState<LibraryApp[]>([]);
 
   useEffect(() => {
     fetchHistory();
+    fetchLibraryApps();
   }, []);
+
+  async function fetchLibraryApps() {
+    try {
+      const data = await fetchJson<{status: string, apps: LibraryApp[]}>('/api/apps/library', { method: 'GET' });
+      if (data.status === 'success' && data.apps) {
+        setLibraryApps(data.apps);
+        shuffleSuggestions(data.apps);
+      }
+    } catch (error) {
+      console.error('Failed to load library apps', error);
+    }
+  }
+
+  function shuffleSuggestions(appsList: LibraryApp[] = libraryApps) {
+    if (appsList.length === 0) return;
+    const shuffled = [...appsList].sort(() => 0.5 - Math.random());
+    setSuggestions(shuffled.slice(0, 3));
+  }
 
   async function fetchJson<T>(path: string, init: RequestInit) {
     const response = await fetch(path, init);
@@ -173,6 +200,9 @@ export default function WorkspacePanel() {
           success: true,
         });
         setHistory((prev) => [data.meta!, ...prev]);
+        setTimeout(() => {
+          document.querySelector('.workspace-history-header')?.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
       } else {
         const errorMsg = data.message ?? 'Run failed.';
         setStatus({ message: `Error: ${errorMsg}`, success: false });
@@ -226,6 +256,74 @@ export default function WorkspacePanel() {
     } catch (error) {
       console.error(error);
       setStatus({ message: 'Delete request failed.', success: false });
+    }
+  }
+
+  async function deployApp(appId: string) {
+    const token = prompt("Enter your GitHub Personal Access Token:\n\nYour token is not stored and only used once.");
+    if (!token) return;
+    const repoName = prompt("Enter the desired repository name (e.g. my-cool-app):");
+    if (!repoName) return;
+
+    setIsLoading(true);
+    setStatus({ message: `Deploying ${appId} to GitHub...`, success: true });
+
+    try {
+      const response = await fetch('/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          app_id: appId,
+          github_token: token,
+          repo_name: repoName
+        })
+      });
+      const data = await response.json();
+
+      if (data.status === 'success' && data.repo_url) {
+        setStatus({ message: `Success! App deployed.`, success: true });
+        window.open(data.repo_url, '_blank');
+      } else {
+        setStatus({ message: `Deploy failed: ${data.message}`, success: false });
+      }
+    } catch (error) {
+      console.error(error);
+      setStatus({ message: 'Deployment request failed.', success: false });
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function launchPreinstalledApp(app: LibraryApp) {
+    setPrompt(`Launch ${app.name}`);
+    setGeneratedCode(app.code);
+    setGeneratedRequirements('streamlit');
+    setLastValidation(null);
+    setStatus({ message: `Instant launching ${app.name}...`, success: true });
+    
+    setIsLoading(true);
+    try {
+      const data = await fetchJson<ApiResponse>('/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: app.code, requirements: 'streamlit', prompt: `Launch ${app.name}` }),
+      });
+
+      if (data.status === 'success' && data.meta) {
+        const url = data.meta.public_url ?? data.meta.local_url ?? `http://localhost:${data.meta.port}`;
+        setStatus({
+          message: `✓ ${app.name} running! Click below to open.`,
+          success: true,
+        });
+        setHistory((prev) => [data.meta!, ...prev]);
+      } else {
+        setStatus({ message: `Launch error: ${data.message}`, success: false });
+      }
+    } catch (error) {
+      console.error(error);
+      setStatus({ message: 'Launch request failed.', success: false });
+    } finally {
+      setIsLoading(false);
     }
   }
 
@@ -303,7 +401,32 @@ export default function WorkspacePanel() {
           placeholder="Ask Pragyan to generate a small Streamlit app idea or code snippet..."
         />
 
-        <div className="workspace-controls">
+        {suggestions.length > 0 && (
+          <div className="suggestions-container" style={{ display: 'flex', gap: '10px', marginTop: '10px', alignItems: 'center' }}>
+            <span style={{ fontSize: '12px', color: '#666' }}>Instant Launch:</span>
+            {suggestions.map(app => (
+              <button 
+                key={app.id} 
+                className="suggestion-chip" 
+                onClick={() => launchPreinstalledApp(app)}
+                disabled={isLoading}
+                style={{ background: '#f0f4ff', color: '#2563eb', border: '1px solid #bfdbfe', borderRadius: '16px', padding: '4px 12px', fontSize: '12px', cursor: 'pointer', fontWeight: '500' }}
+              >
+                ✨ {app.name}
+              </button>
+            ))}
+            <button 
+              onClick={() => shuffleSuggestions()} 
+              disabled={isLoading}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px' }}
+              title="Shuffle suggestions"
+            >
+              🔄
+            </button>
+          </div>
+        )}
+
+        <div className="workspace-controls" style={{ marginTop: '15px' }}>
           <button
             type="button"
             className="btn btn-primary"
@@ -411,6 +534,14 @@ export default function WorkspacePanel() {
                     <button
                       type="button"
                       className="btn btn-primary"
+                      onClick={() => deployApp(meta.app_id)}
+                      disabled={isLoading}
+                    >
+                      Deploy
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
                       onClick={() => stopApp(meta.app_id)}
                       disabled={!isRunning}
                     >

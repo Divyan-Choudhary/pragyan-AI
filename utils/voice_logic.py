@@ -1,5 +1,4 @@
 import io
-import os
 import tempfile
 import threading
 import logging
@@ -25,13 +24,13 @@ def _get_engine(rate: int = 150):
 
 def stop_speech():
     """Stop any currently playing local speech audio."""
-    global _engine
     with _engine_lock:
         if _engine is not None:
             try:
                 _engine.stop()
             except Exception as e:
                 logger.error(f"Failed to stop speech engine: {e}")
+
 
 def transcribe_audio(audio_bytes: bytes) -> str:
     """
@@ -60,7 +59,8 @@ def transcribe_audio(audio_bytes: bytes) -> str:
             logger.info("Transcribed using local Sphinx engine.")
             return text
         except (sr.UnknownValueError, sr.RequestError):
-            logger.info("Sphinx unavailable or failed, falling back to Google Web Speech API.")
+            logger.info(
+                "Sphinx unavailable or failed, falling back to Google Web Speech API.")
             try:
                 return recognizer.recognize_google(audio_data)
             except sr.UnknownValueError:
@@ -73,11 +73,15 @@ def transcribe_audio(audio_bytes: bytes) -> str:
         logger.error("Speech Recognition could not understand audio")
         return ""
     except sr.RequestError as e:
-        logger.error(f"Could not request results from Speech Recognition service; {e}")
+        logger.error(
+            f"Could not request results from Speech Recognition service; {e}")
         return ""
 
 
-def generate_tts(text: str, is_speaking: bool = True, speech_rate: int = 150) -> str:
+def generate_tts(
+        text: str,
+        is_speaking: bool = True,
+        speech_rate: int = 150) -> str:
     """
     Generates TTS audio from text using pyttsx3 and returns the path to a WAV file.
     """
@@ -101,7 +105,7 @@ def generate_tts(text: str, is_speaking: bool = True, speech_rate: int = 150) ->
 def is_microphone_available() -> bool:
     """Check whether the server can access a microphone device."""
     try:
-        with sr.Microphone() as mic:
+        with sr.Microphone():
             return True
     except Exception as exc:
         logger.warning(f"Microphone unavailable: {exc}")
@@ -115,7 +119,10 @@ def listen_from_mic(timeout: int = 5, phrase_time_limit: int = 6) -> str:
         with sr.Microphone() as source:
             logger.info("Listening for voice input...")
             recognizer.adjust_for_ambient_noise(source, duration=0.7)
-            audio = recognizer.listen(source, timeout=timeout, phrase_time_limit=phrase_time_limit)
+            audio = recognizer.listen(
+                source,
+                timeout=timeout,
+                phrase_time_limit=phrase_time_limit)
 
         try:
             text = recognizer.recognize_google(audio)
@@ -146,4 +153,3 @@ def speak(text: str, is_speaking: bool = True, speech_rate: int = 150) -> None:
         engine.runAndWait()
     except Exception as e:
         logger.error(f"Voice speak failed: {e}")
-

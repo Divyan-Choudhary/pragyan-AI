@@ -1,38 +1,33 @@
-import { ChatBox } from './ChatBox.js';
-import { WorkspacePanel } from './WorkspacePanel.js';
-import { SandboxPanel } from './SandboxPanel.js';
-
-export class AppShell {
-  constructor() {
-    this.element = document.createElement('div');
-    this.element.className = 'app-shell';
-
-    // Top Header
-    this.header = document.createElement('header');
-    this.header.className = 'app-header';
-    this.header.innerHTML = '<div><h1>Pragyan <span>AI</span></h1><p>Idea generation, sandbox preview, and chat control.</p></div>';
-
-    // Main layout container
-    this.mainGrid = document.createElement('div');
-    this.mainGrid.className = 'main-grid';
-
-    // Left Panel: Idea generation and code studio
-    this.leftPanel = new WorkspacePanel();
-
-    // Center Panel: Sandbox live preview and terminal
-    this.centerPanel = new SandboxPanel();
-
-    // Right Panel: Chat interface
-    this.rightPanel = document.createElement('div');
-    this.rightPanel.className = 'panel chat-panel';
-    this.chatBox = new ChatBox();
-    this.rightPanel.appendChild(this.chatBox.element);
-
-    this.mainGrid.appendChild(this.leftPanel.element);
-    this.mainGrid.appendChild(this.centerPanel.element);
-    this.mainGrid.appendChild(this.rightPanel);
-
-    this.element.appendChild(this.header);
-    this.element.appendChild(this.mainGrid);
-  }
+import React, { useState, useEffect } from 'react';
+import WorkspacePanel from './WorkspacePanel.tsx';
+import PragyanPanel from './PragyanPanel.tsx';
+import MobileApp from './MobileApp.tsx';
+export default function AppShell() {
+    var _a = useState(false), isMobile = _a[0], setIsMobile = _a[1];
+    useEffect(function () {
+        // Check if it's mobile based on user agent or screen size
+        var checkMobile = function () {
+            var isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            var isMobileSize = window.innerWidth < 768;
+            setIsMobile(isMobileUA || isMobileSize);
+        };
+        checkMobile();
+        window.addEventListener('resize', checkMobile);
+        return function () { return window.removeEventListener('resize', checkMobile); };
+    }, []);
+    if (isMobile) {
+        return <MobileApp />;
+    }
+    return (<div className="app-shell">
+      <header className="app-header">
+        <div>
+          <h1>Production Builder</h1>
+          <p>Create sandboxed applications with reliability, diagnostics, and lifecycle controls.</p>
+        </div>
+      </header>
+      <main className="main-grid">
+        <WorkspacePanel />
+        <PragyanPanel />
+      </main>
+    </div>);
 }

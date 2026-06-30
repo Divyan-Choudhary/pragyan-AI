@@ -10,11 +10,9 @@ Responsible for:
 """
 
 import logging
-import os
 import pathlib
 import shutil
 import time
-from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from agents.base import (
@@ -33,7 +31,7 @@ logger = logging.getLogger(__name__)
 class CleanupAgent:
     """
     Resource cleanup agent.
-    
+
     Monitors disk usage, detects stale apps and environments,
     and performs safe cleanup operations.
     """
@@ -43,7 +41,11 @@ class CleanupAgent:
         self.name = "CleanupAgent"
         self.generated_apps_dir = pathlib.Path("generated_apps")
 
-    def _emit(self, event_type: str, message: str, details: Optional[Dict] = None):
+    def _emit(
+            self,
+            event_type: str,
+            message: str,
+            details: Optional[Dict] = None):
         if self.event_bus:
             emit_sync(self.event_bus, AgentEvent(
                 agent=self.name,
@@ -100,8 +102,7 @@ class CleanupAgent:
                     continue
                 if app_dir.name == ".pip_cache":
                     cache_size = sum(
-                        f.stat().st_size for f in app_dir.rglob("*") if f.is_file()
-                    )
+                        f.stat().st_size for f in app_dir.rglob("*") if f.is_file())
                     continue
                 app_count += 1
                 total_size += sum(
@@ -115,7 +116,10 @@ class CleanupAgent:
             "total_mb": round((total_size + cache_size) / (1024 * 1024), 1),
         }
 
-    def cleanup_stale(self, max_age_hours: int = 24, dry_run: bool = False) -> AgentResult:
+    def cleanup_stale(
+            self,
+            max_age_hours: int = 24,
+            dry_run: bool = False) -> AgentResult:
         """Remove stale app directories."""
         start = time.time()
         diagnostics: List[AgentDiagnostic] = []
@@ -127,23 +131,25 @@ class CleanupAgent:
 
         for app in stale:
             if dry_run:
-                diagnostics.append(AgentDiagnostic(
-                    agent=self.name,
-                    severity=AgentSeverity.INFO,
-                    message=f"[DRY RUN] Would delete {app['app_id']} ({app['size_mb']}MB, {app['age_hours']}h old)",
-                ))
+                diagnostics.append(
+                    AgentDiagnostic(
+                        agent=self.name,
+                        severity=AgentSeverity.INFO,
+                        message=f"[DRY RUN] Would delete {app['app_id']} ({app['size_mb']}MB, {app['age_hours']}h old)",
+                    ))
                 continue
 
             try:
                 shutil.rmtree(app["path"])
                 deleted.append(app["app_id"])
-                diagnostics.append(AgentDiagnostic(
-                    agent=self.name,
-                    severity=AgentSeverity.INFO,
-                    message=f"Deleted stale app {app['app_id']} ({app['size_mb']}MB freed)",
-                    auto_fixable=True,
-                    fixed=True,
-                ))
+                diagnostics.append(
+                    AgentDiagnostic(
+                        agent=self.name,
+                        severity=AgentSeverity.INFO,
+                        message=f"Deleted stale app {app['app_id']} ({app['size_mb']}MB freed)",
+                        auto_fixable=True,
+                        fixed=True,
+                    ))
             except Exception as exc:
                 failed.append(app["app_id"])
                 diagnostics.append(AgentDiagnostic(
@@ -152,7 +158,8 @@ class CleanupAgent:
                     message=f"Failed to delete {app['app_id']}: {exc}",
                 ))
 
-        self._emit("completed", f"Cleanup: {len(deleted)} deleted, {len(failed)} failed")
+        self._emit(
+            "completed", f"Cleanup: {len(deleted)} deleted, {len(failed)} failed")
 
         return AgentResult(
             success=True,

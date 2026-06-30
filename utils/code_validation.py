@@ -13,10 +13,13 @@ logger = logging.getLogger(__name__)
 try:
     from packaging.requirements import Requirement, InvalidRequirement
     RequirementParseError = InvalidRequirement
+
     def parse_requirement(text: str):
         return Requirement(text)
 except ImportError:
-    raise ImportError("packaging is required. Install with: pip install packaging")
+    raise ImportError(
+        "packaging is required. Install with: pip install packaging")
+
 
 def is_package_installed(package_name: str) -> bool:
     """Check if a package is installed in the current environment."""
@@ -31,6 +34,7 @@ def is_package_installed(package_name: str) -> bool:
         return result.returncode == 0
     except (subprocess.TimeoutExpired, subprocess.SubprocessError):
         return False
+
 
 # Map common import names to package names for dependency reconciliation.
 IMPORT_TO_PACKAGE_MAP: Dict[str, str] = {
@@ -67,7 +71,8 @@ IMPORT_TO_PACKAGE_MAP: Dict[str, str] = {
     "PIL.ImageFont": "Pillow",
 }
 
-# Most standard library modules should not be treated as install-time dependencies.
+# Most standard library modules should not be treated as install-time
+# dependencies.
 BUILTIN_MODULES: Set[str] = {
     "os",
     "sys",
@@ -107,13 +112,19 @@ def parse_generated_response(raw_content: str) -> Tuple[str, str]:
     python_code = ""
     requirements_text = ""
 
-    python_match = re.search(r'```python\s*(.*?)```', raw_content, re.DOTALL | re.IGNORECASE)
+    python_match = re.search(
+        r'```python\s*(.*?)```',
+        raw_content,
+        re.DOTALL | re.IGNORECASE)
     if python_match:
         python_code = python_match.group(1).strip()
     else:
         python_code = raw_content.strip()
 
-    req_match = re.search(r'```text\s*(.*?)```', raw_content, re.DOTALL | re.IGNORECASE)
+    req_match = re.search(
+        r'```text\s*(.*?)```',
+        raw_content,
+        re.DOTALL | re.IGNORECASE)
     if req_match:
         requirements_text = req_match.group(1).strip()
 
@@ -164,16 +175,27 @@ def extract_imports_from_code(code: str) -> Set[str]:
             if node.module:
                 imports.add(node.module.split(".")[0])
         elif isinstance(node, ast.Call):
-            # Detect dynamic imports such as __import__("package") and importlib.import_module("package")
+            # Detect dynamic imports such as __import__("package") and
+            # importlib.import_module("package")
             func = node.func
-            if isinstance(func, ast.Name) and func.id == "__import__" and node.args:
+            if isinstance(
+                    func,
+                    ast.Name) and func.id == "__import__" and node.args:
                 arg = node.args[0]
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                if isinstance(
+                        arg,
+                        ast.Constant) and isinstance(
+                        arg.value,
+                        str):
                     imports.add(arg.value.split(".")[0])
             elif isinstance(func, ast.Attribute):
-                if isinstance(func.value, ast.Name) and func.value.id == "importlib" and func.attr == "import_module" and node.args:
+                if isinstance(
+                        func.value,
+                        ast.Name) and func.value.id == "importlib" and func.attr == "import_module" and node.args:
                     arg = node.args[0]
-                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    if isinstance(
+                            arg, ast.Constant) and isinstance(
+                            arg.value, str):
                         imports.add(arg.value.split(".")[0])
     return imports
 
@@ -182,7 +204,9 @@ def is_standard_library_module(module_name: str) -> bool:
     """Determine whether a module name refers to the Python standard library."""
     if module_name in sys.builtin_module_names:
         return True
-    if hasattr(sys, "stdlib_module_names") and module_name in sys.stdlib_module_names:
+    if hasattr(
+            sys,
+            "stdlib_module_names") and module_name in sys.stdlib_module_names:
         return True
 
     try:
@@ -196,7 +220,8 @@ def is_standard_library_module(module_name: str) -> bool:
             sysconfig.get_path("stdlib") or "",
             sysconfig.get_path("platstdlib") or "",
         }
-        return any(str(spec.origin).startswith(path) for path in stdlib_paths if path)
+        return any(str(spec.origin).startswith(path)
+                   for path in stdlib_paths if path)
     except Exception:
         return False
 
@@ -208,7 +233,9 @@ def infer_package_name(import_name: str) -> str:
     return import_name
 
 
-def find_missing_requirements(imported_packages: Set[str], requirements: List[str]) -> List[str]:
+def find_missing_requirements(
+        imported_packages: Set[str],
+        requirements: List[str]) -> List[str]:
     """Return dependency names that are used in code but missing from requirements."""
     requirement_names = set()
     for item in requirements:
@@ -228,7 +255,8 @@ def find_missing_requirements(imported_packages: Set[str], requirements: List[st
     return sorted(missing)
 
 
-def validate_code_and_requirements(code: str, requirements_text: str) -> Tuple[bool, List[Dict[str, str]], List[str]]:
+def validate_code_and_requirements(
+        code: str, requirements_text: str) -> Tuple[bool, List[Dict[str, str]], List[str]]:
     """Validate generated Python code and requirements, returning diagnostics."""
     diagnostics: List[Dict[str, str]] = []
 
@@ -263,7 +291,8 @@ def validate_code_and_requirements(code: str, requirements_text: str) -> Tuple[b
         })
         return False, diagnostics, normalized_reqs
 
-    if "streamlit" not in imported_packages and "streamlit" not in " ".join(normalized_reqs).lower():
+    if "streamlit" not in imported_packages and "streamlit" not in " ".join(
+            normalized_reqs).lower():
         diagnostics.append({
             "type": "MissingDependency",
             "message": "Generated code does not import Streamlit.",
@@ -271,9 +300,12 @@ def validate_code_and_requirements(code: str, requirements_text: str) -> Tuple[b
             "confidence": "high",
         })
 
-    missing_dependencies = find_missing_requirements(imported_packages, normalized_reqs)
+    missing_dependencies = find_missing_requirements(
+        imported_packages, normalized_reqs)
     if missing_dependencies:
-        normalized_reqs = sorted(dict.fromkeys(normalized_reqs + missing_dependencies))
+        normalized_reqs = sorted(
+            dict.fromkeys(
+                normalized_reqs + missing_dependencies))
         diagnostics.append({
             "type": "MissingDependency",
             "message": "Detected imports that were missing from requirements.txt and were auto-added.",
@@ -283,7 +315,8 @@ def validate_code_and_requirements(code: str, requirements_text: str) -> Tuple[b
             "auto_fixed": True,
         })
 
-    if len(diagnostics) == 1 and diagnostics[0].get("type") == "MissingDependency":
+    if len(diagnostics) == 1 and diagnostics[0].get(
+            "type") == "MissingDependency":
         return True, diagnostics, normalized_reqs
 
     if not diagnostics:
@@ -294,4 +327,7 @@ def validate_code_and_requirements(code: str, requirements_text: str) -> Tuple[b
 
 def normalize_code_block(raw_code: str) -> str:
     """Normalize line endings and strip leading/trailing whitespace from generated code."""
-    return raw_code.replace("\r\n", "\n").strip()
+    code = raw_code.replace("\r\n", "\n").strip()
+    # Auto-fix common AI hallucination causing StreamlitInvalidPageLayoutError
+    code = re.sub(r'layout\s*=\s*["\']center["\']', 'layout="centered"', code)
+    return code

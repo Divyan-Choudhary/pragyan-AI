@@ -1,45 +1,30 @@
 import streamlit as st
-from streamlit_folium import st_folium
-import folium
-import pandas as pd
-import numpy as np
-import math
+import random
 
-# Create a Streamlit app
-st.set_page_config(page_title="Calculator", page_icon="calculator")
+st.set_page_config(page_title="Weather Dashboard", page_icon="🌤️", layout="centered")
 
-# Set up the main layout
-with st.container():
-    # Header with title and logo
-    header = st.container()
-    with header:
-        st.title("Calculator")
-        st_folium.st_folium(folium.Map(location=[45.5236, -122.6750], zoom_start=13))
+st.title("🌤️ Weather Dashboard (Mock)")
+st.markdown("Enter a city name to see simulated weather data.")
 
-    # Main section for calculations
-    main_section = st.container()
-    with main_section:
-        st.write("Select a calculator operation:")
-        
-        # Add selectbox for operations
-        operations = ["Addition", "Subtraction", "Multiplication", "Division"]
-        op = st.selectbox("Operation:", operations)
+city = st.text_input("Enter City Name:", value="London")
 
-        if op == "Addition":
-            num1, num2 = map(int, st.text_input("Enter first number:").split(), 2)
-            result = num1 + num2
-        elif op == "Subtraction":
-            num1, num2 = map(int, st.text_input("Enter first number:").split(), 2)
-            result = num1 - num2
-        elif op == "Multiplication":
-            num1, num2 = map(float, st.text_input("Enter first number:").split(), 2)
-            result = num1 * num2
-        elif op == "Division":
-            num1, num2 = map(float, st.text_input("Enter first number:").split(), 2)
-            if num2 != 0:
-                result = num1 / num2
-            else:
-                result = "Error! Division by zero."
-        
-        # Display the result
-        st.write(f"Result: {result}")
+if st.button("Get Weather", type="primary"):
+    # Generate mock data
+    temp = random.randint(-5, 40)
+    humidity = random.randint(30, 90)
+    wind_speed = random.randint(0, 50)
+    conditions = random.choice(["Sunny", "Cloudy", "Rainy", "Snowy", "Windy"])
+    
+    st.subheader(f"Current Weather in {city.title()}")
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Temperature", f"{temp} °C", f"{random.randint(-2, 2)} °C")
+    col2.metric("Humidity", f"{humidity} %", f"{random.randint(-5, 5)} %")
+    col3.metric("Condition", conditions)
+    
+    st.divider()
+    st.subheader("7-Day Temperature Forecast")
+    
+    forecast_data = {
+        f"Day {i}": temp + random.randint(-5, 5) for i in range(1, 8)
+    }
+    st.line_chart(forecast_data)

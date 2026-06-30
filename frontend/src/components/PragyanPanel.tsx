@@ -8,9 +8,7 @@ interface Message {
 export default function PragyanPanel() {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [qrExpanded, setQrExpanded] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    { role: 'assistant', content: 'Hey — I\'m प्रज्ञान. What are we building?' }
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isConnected, setIsConnected] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -29,13 +27,9 @@ export default function PragyanPanel() {
       .catch(error => console.error('Failed to fetch QR URL:', error));
 
     // Initialize WebSocket for chat
-    initWebSocket();
+    const cleanup = initWebSocket();
 
-    return () => {
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
-    };
+    return cleanup;
   }, []);
 
   useEffect(() => {
@@ -47,16 +41,20 @@ export default function PragyanPanel() {
   };
 
   const initWebSocket = () => {
+    let isMounted = true;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
     const sessionId = Math.random().toString(36).substring(2, 10);
-    const ws = new WebSocket(`${protocol}//${host}/ws/chat/${sessionId}`);
-    wsRef.current = ws;
+    
+    const connect = () => {
+      const ws = new WebSocket(`${protocol}//${host}/ws/chat/${sessionId}`);
+      wsRef.current = ws;
 
-    ws.onopen = () => {
-      console.log('WebSocket connected');
-      setIsConnected(true);
-    };
+      ws.onopen = () => {
+        console.log('WebSocket connected');
+        setIsConnected(true);
+        setMessages([]);
+      };
 
     ws.onmessage = (event) => {
       try {
@@ -85,14 +83,28 @@ export default function PragyanPanel() {
       }
     };
 
-    ws.onclose = () => {
-      console.log('WebSocket disconnected');
-      setIsConnected(false);
+      ws.onclose = () => {
+        console.log('WebSocket disconnected');
+        setIsConnected(false);
+        if (isMounted) {
+          setTimeout(connect, 3000);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('WebSocket error:', error);
+        setIsConnected(false);
+      };
     };
 
-    ws.onerror = (error) => {
-      console.error('WebSocket error:', error);
-      setIsConnected(false);
+    connect();
+
+    return () => {
+      isMounted = false;
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      }
     };
   };
 
